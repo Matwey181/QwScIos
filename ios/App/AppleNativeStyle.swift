@@ -22,6 +22,11 @@ enum AppleNativeStyle {
         }
         func label(_ text:String,_ x:CGFloat,_ y:CGFloat,_ width:CGFloat,_ size:CGFloat,_ weight:Int64=400,_ color:Int64?=nil,_ align:String="left",height:CGFloat?=nil)->Node {
             var n=Node();n.kind="TEXT";n.name=text;n.text=text;n.x=x;n.y=y;n.w=width;n.h=height ?? ceil(size*1.3);n.font="";n.fontSize=size;n.weight=weight;n.fill=color ?? ink;n.textAlign=align;n.fixW=true;n.group="apple"
+            let face:UIFont.Weight=weight>=700 ? .bold:weight>=600 ? .semibold:weight>=500 ? .medium:weight<=300 ? .light:.regular
+            let lines=text.components(separatedBy:"\n")
+            let measured=lines.map{($0 as NSString).size(withAttributes:[.font:UIFont.systemFont(ofSize:size,weight:face)]).width}.max() ?? 0
+            if measured>max(1,width-2){n.fontSize=max(8,(size*max(1,width-2)/measured*20).rounded(.down)/20)}
+            n.h=height ?? ceil(n.fontSize*1.3)*CGFloat(lines.count)
             var extras=LayerExtras();extras.appleTextPrepared=true;extras.hugHeight=false;n.extras=extras
             return n
         }
