@@ -22,12 +22,20 @@ enum AppleNativeStyle {
         }
         func label(_ text:String,_ x:CGFloat,_ y:CGFloat,_ width:CGFloat,_ size:CGFloat,_ weight:Int64=400,_ color:Int64?=nil,_ align:String="left",height:CGFloat?=nil)->Node {
             var n=Node();n.kind="TEXT";n.name=text;n.text=text;n.x=x;n.y=y;n.w=width;n.h=height ?? ceil(size*1.3);n.font="";n.fontSize=size;n.weight=weight;n.fill=color ?? ink;n.textAlign=align;n.fixW=true;n.group="apple"
-            let face:UIFont.Weight=weight>=700 ? .bold:weight>=600 ? .semibold:weight>=500 ? .medium:weight<=300 ? .light:.regular
-            let lines=text.components(separatedBy:"\n")
-            let measured=lines.map{($0 as NSString).size(withAttributes:[.font:UIFont.systemFont(ofSize:size,weight:face)]).width}.max() ?? 0
-            if measured>max(1,width-2){n.fontSize=max(8,(size*max(1,width-2)/measured*20).rounded(.down)/20)}
-            n.h=height ?? ceil(n.fontSize*1.3)*CGFloat(lines.count)
             var extras=LayerExtras();extras.appleTextPrepared=true;extras.hugHeight=false;n.extras=extras
+            if item.id.hasPrefix("ios26-") {
+                let face:UIFont.Weight=weight>=700 ? .bold:weight>=600 ? .semibold:weight>=500 ? .medium:weight<=300 ? .light:.regular
+                let expectedLines=text.components(separatedBy:"\n").count
+                for _ in 0..<20 {
+                    let font=UIFont.systemFont(ofSize:n.fontSize,weight:face)
+                    let layout=TextLayout(n,font:font)
+                    if layout.lines.count<=expectedLines {
+                        n.h=height ?? layout.height
+                        break
+                    }
+                    n.fontSize=max(8,n.fontSize*0.94)
+                }
+            }
             return n
         }
         func symbol(_ name:String,_ x:CGFloat,_ y:CGFloat,_ size:CGFloat,_ color:Int64?=nil,_ weight:Int64=400)->Node {

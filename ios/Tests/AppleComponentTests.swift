@@ -77,7 +77,7 @@ final class AppleComponentTests:XCTestCase {
                     XCTAssertTrue(node.font.isEmpty)
                     XCTAssertEqual(font.fontName,UIFont.systemFont(ofSize:node.fontSize,weight:node.weight>=700 ? .bold:node.weight>=600 ? .semibold:node.weight>=500 ? .medium:node.weight<=300 ? .light:.regular).fontName)
                     let layout=TextLayout(node,font:font)
-                    XCTAssertEqual(layout.lines.count,node.text.components(separatedBy:"\n").count,"\(item.id): \(node.text)")
+                    XCTAssertEqual(layout.lines.count,node.text.components(separatedBy:"\n").count,"\(item.id): \(node.text), size=\(node.fontSize), width=\(node.w), lines=\(layout.lines)")
                 }
             }
         }

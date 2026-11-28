@@ -74,7 +74,7 @@ private struct QwelEcho: Identifiable {
 }
 @MainActor private final class QwelExportRuntime: NSObject, ObservableObject {
     private let timeline=QwelKeyframePlayer()
-    func setTimeline(_ source:String,morphs:[String:[Double]]){timeline.configure(source,morphs);timeline.onNavigate={ [weak self] id in self?.onNavigate?(id) };timeline.tick(CACurrentMediaTime())}
+    func setTimeline(_ source:String,morphs:String){let decoded=Data(base64Encoded:morphs).flatMap{try? JSONDecoder().decode([String:[Double]].self,from:$0)} ?? [:];timeline.configure(source,decoded);timeline.onNavigate={ [weak self] id in self?.onNavigate?(id) };timeline.tick(CACurrentMediaTime())}
     @Published private var version: Int = 0
     private struct Clock {var rule:QwelRule;var position:Double;var last:Double;var running:Bool;var scrubbing=false}
     private var clocks:[String:Clock]=[:]

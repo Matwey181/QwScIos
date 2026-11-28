@@ -110,7 +110,8 @@ enum SwiftExport {
                 }
             }
         }
-        let timelineMorphSource=timelineMorphs.isEmpty ? "[:]":"["+timelineMorphs.keys.sorted().map{literal($0)+": "+String(describing:timelineMorphs[$0]!)}.joined(separator:",")+"]"
+        let timelineMorphBytes=(try? JSONEncoder().encode(timelineMorphs)) ?? Data()
+        let timelineMorphSource=literal(timelineMorphBytes.base64EncodedString())
         let effectiveLinks=project.links.flatMap{[$0]+($0.steps ?? [])}
         var functions:[String]=[],cases:[String]=[]
         let rulesSource=rules(project),baseSource=bases(project,pages)

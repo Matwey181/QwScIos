@@ -64,8 +64,8 @@ struct MotionPanel:View {
         VStack(alignment:.leading,spacing:14){
             LinkChoiceField(title:"Объект",selection:$target,items:editor.project.nodes.map{($0.id,$0.name.isEmpty ? "Слой":$0.name)})
             QToggle("Автоключ при перетаскивании превью",isOn:$autoKey)
-            if let n=editor.project.nodes.first(where:{$0.id==target}),!n.group.isEmpty{QToggle("Анимировать всю группу",isOn:$group)}
-            LinkChoiceField(title:"Свойство",selection:$property,items:MotionData.properties)
+            if let n=editor.project.nodes.first(where:{$0.id==target}),!n.group.isEmpty{QToggle("Анимировать всю группу",isOn:Binding(get:{group},set:{v in group=v;if v && !MotionData.properties.prefix(7).contains(where:{$0.0==property}){property="x"}}))}
+            LinkChoiceField(title:"Свойство",selection:$property,items:group ? Array(MotionData.properties.prefix(7)):MotionData.properties)
             LinkPill(title:"Добавить ключ в текущей позиции",icon:"diamond.fill",prominent:true){addKey()}.disabled(target.isEmpty)
             ForEach(data.tracks){tr in
                 VStack(alignment:.leading,spacing:8){
@@ -102,7 +102,7 @@ struct MotionPanel:View {
             Text("Шаблон добавляется к выбранному объекту с текущего времени.").font(qfont(13))
             ForEach([("enter","Появление"),("exit","Исчезновение"),("attention","Акцент"),("loop","Циклы"),("ui","Интерфейс"),("shape","Формы")],id:\.0){category,title in
                 Text(title).font(qfont(18,.semibold))
-                LazyVGrid(columns:[GridItem(.flexible()),GridItem(.flexible())],spacing:8){ForEach(MotionPresetCatalog.shared.templates.filter{$0.category==category}){preset in
+                LazyVGrid(columns:[GridItem(.flexible()),GridItem(.flexible())],spacing:8){ForEach(MotionPresetCatalog.shared.templates.filter{$0.category==category && applicable($0.id)}){preset in
                     Button{apply(preset)}label:{Text(presetTitle(preset)).font(qfont(14,.medium)).frame(maxWidth:.infinity,minHeight:48).qSurface(16,"surfaceContainerHigh")}.buttonStyle(QPressStyle()).disabled(target.isEmpty)
                 }}
             }
@@ -180,6 +180,7 @@ struct MotionPanel:View {
     }
     private func previousKey(){playing=false;time=Double(data.tracks.flatMap(\.keys).map(\.t).filter{Double($0)<time-0.5}.max() ?? 0)}
     private func nextKey(){playing=false;time=Double(data.tracks.flatMap(\.keys).map(\.t).filter{Double($0)>time+0.5}.min() ?? data.dur)}
+    private func applicable(_ id:String)->Bool{let kind=editor.project.nodes.first{$0.id==target}?.kind;if id=="morph"{return !group && kind=="SHAPE"};if ["press","corner-pop"].contains(id){return !group && kind=="RECT"};return true}
     private func presetTitle(_ p:MotionPresetCatalog.Template)->String{let key="tpl_"+p.id;let value=tr(key);return value==key ? p.name:value}
     private func apply(_ preset:MotionPresetCatalog.Template){
         guard let node=editor.project.nodes.first(where:{$0.id==target})else{return}
