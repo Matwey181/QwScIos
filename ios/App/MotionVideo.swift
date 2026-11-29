@@ -133,7 +133,7 @@ import ZIPFoundation
 
 struct MotionVideoPanel:View {
     @ObservedObject var editor:Editor
-    @Environment(\.dismiss) private var dismiss
+    var close:()->Void
     @Environment(\.q) private var q
     @State private var edge="1080"
     @State private var fps="60"
@@ -144,8 +144,9 @@ struct MotionVideoPanel:View {
     @State private var task:Task<Void,Never>?
     @State private var error:String?
     var body:some View{
-        NavigationStack{ScrollView{VStack(alignment:.leading,spacing:20){
-            Text("Видео проекта").font(qfont(28,.semibold))
+        VStack(alignment:.leading,spacing:16){
+        ScrollView{VStack(alignment:.leading,spacing:16){
+            Text("Видео проекта").font(qfont(24,.semibold))
             LinkChoiceField(title:"Формат",selection:$format,items:[("mp4","MP4 · H.264"),("png","Последовательность PNG")])
             LinkChoiceField(title:"Длинная сторона",selection:$edge,items:[("720","720 px"),("1080","1080 px"),("1440","1440 px"),("2160","2160 px")])
             LinkChoiceField(title:"Частота кадров",selection:$fps,items:[("24","24 FPS"),("30","30 FPS"),("60","60 FPS")])
@@ -153,7 +154,9 @@ struct MotionVideoPanel:View {
             Text("Сохраняются ключевые анимации, текст, размытие и стекло. После экспорта файл можно сохранить через «Поделиться».").font(qfont(14))
             if let progress{ProgressView(value:progress);Text("\(Int(progress*100))%").monospacedDigit();Button("Отменить"){task?.cancel()}}
             else{LinkPill(title:"Экспортировать",icon:"film",prominent:true){export()}}
-        }.padding(24)}.background(q.color("surface")).toolbar{ToolbarItem(placement:.topBarTrailing){Button("Готово"){dismiss()}.disabled(progress != nil)}}}
+        }}.frame(maxHeight:UIScreen.main.bounds.height*0.65)
+        HStack{Spacer();Button("Готово",action:close).font(qfont(14,.semibold)).disabled(progress != nil)}
+        }.padding(24).qSurface(28,"surfaceContainerHigh")
         .sheet(item:$shared){ShareSheet(urls:[$0.url])}
         .interactiveDismissDisabled(progress != nil)
         .onDisappear{task?.cancel()}

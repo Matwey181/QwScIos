@@ -13,6 +13,7 @@ struct MotionPresetCatalog:Decodable {
 struct MotionPanel:View {
     @ObservedObject var editor:Editor
     var close:()->Void
+    var showVideo:()->Void
     @Environment(\.q) private var q
     @State private var time=0.0
     @State private var playing=false
@@ -23,7 +24,6 @@ struct MotionPanel:View {
     @State private var group=false
     @State private var trackID:String?
     @State private var keyTime:Int?
-    @State private var exportVideo=false
     @State private var autoKey=true
     @State private var dragBase=CGPoint.zero
     private let timer=Timer.publish(every:1/60,on:.main,in:.common).autoconnect()
@@ -60,7 +60,6 @@ struct MotionPanel:View {
             let delta=lastDate.map{date.timeIntervalSince($0)*1000} ?? 0;lastDate=date;time+=min(100,delta)
             if time>Double(data.dur){if data.loop{time=time.truncatingRemainder(dividingBy:Double(data.dur))}else{time=Double(data.dur);playing=false}}
         }
-        .sheet(isPresented:$exportVideo){MotionVideoPanel(editor:editor).modifier(OriginalTheme())}
     }
     private var tracksContent:some View{
         VStack(alignment:.leading,spacing:14){
@@ -190,7 +189,7 @@ struct MotionPanel:View {
                 ForEach(editor.project.pages){page in Button("В \(String(format:"%.2f",time/1000)) с → \(page.name)"){addJump(page.id)}}.font(qfont(14))
                 ForEach(Array(data.jumps.enumerated()),id:\.offset){index,jump in HStack{Text("\(jump.t) мс → \(editor.project.pages.first{$0.id==jump.to}?.name ?? jump.to)");Spacer();Button(role:.destructive){edit{$0.jumps.remove(at:index)}}label:{Image(systemName:"trash")}}}
             }
-            LinkPill(title:"Экспорт MP4 / последовательности PNG",icon:"film"){playing=false;exportVideo=true}
+            LinkPill(title:"Экспорт MP4 / последовательности PNG",icon:"film"){playing=false;showVideo()}
             Button("Удалить всю анимацию",role:.destructive){editor.edit{$0.motion=nil};time=0;playing=false}
         }
     }

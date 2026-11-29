@@ -19,8 +19,6 @@ struct EditorScreen:View {
     @State private var history=false
     @State private var preview=false
     @State private var motion=false
-    @State private var video=false
-    @State private var polygon=false
     @StateObject private var recorder=CanvasRecorder()
     @AppStorage("pngScale") private var pngScale=2.0
     init(project:Project,store:ProjectStore) { _editor=StateObject(wrappedValue:Editor(project,store:store)) }
@@ -39,7 +37,9 @@ struct EditorScreen:View {
             if let dialog {
                 Color.black.opacity(0.4).ignoresSafeArea().onTapGesture{self.dialog=nil}
                 Group {
-                    if dialog=="echo" { EchoPanel(editor:editor){self.dialog=nil} }
+                    if dialog=="polygon" {PolygonPanel(editor:editor){self.dialog=nil}}
+                    else if dialog=="video" {MotionVideoPanel(editor:editor){self.dialog=nil}}
+                    else if dialog=="echo" { EchoPanel(editor:editor){self.dialog=nil} }
                     else if dialog=="blend" { BlendPanel(editor:editor){self.dialog=nil} }
                     else if dialog=="screens" { ScreensPanel(editor:editor){self.dialog=nil} }
                     else if dialog=="text",let id=editor.selected.first?.id { TextEditPanel(editor:editor,nodeID:id){self.dialog=nil} }
@@ -50,8 +50,6 @@ struct EditorScreen:View {
         .sheet(isPresented:$editor.showLayerPicker){OverlapLayerPicker(editor:editor).modifier(OriginalTheme())}
         .fullScreenCover(isPresented:$preview){DesignPreviewPanel(editor:editor).modifier(OriginalTheme())}
         .fullScreenCover(isPresented:$history){ProjectHistoryPanel(editor:editor).modifier(OriginalTheme())}
-        .sheet(isPresented:$video){MotionVideoPanel(editor:editor).modifier(OriginalTheme())}
-        .sheet(isPresented:$polygon){PolygonPanel(editor:editor).modifier(OriginalTheme())}
 
         .sheet(item:$shared) { ShareSheet(urls:[$0.url]) }
         .fileImporter(isPresented:$importer,allowedContentTypes:[.data],allowsMultipleSelection:false) { result in switch result { case .success(let urls):if let url=urls.first{importFile(url)};case .failure(let e):editor.error=e.localizedDescription } }
@@ -94,7 +92,7 @@ struct EditorScreen:View {
                     QChip(title:recorder.recording ? "Стоп запись":"Запись",selected:recorder.recording){if recorder.recording{finishRecording()}else{do{let edge=UserDefaults.standard.integer(forKey:"recordEdge");try recorder.start(editor,longEdge:[720,1080,1440,2160].contains(edge) ? edge:1080);editor.recordTouch={point in recorder.touch(point)}}catch{editor.error=error.localizedDescription}}}
                 }.padding(12).qSurface(28,"surfaceContainerHigh")
             } else if motion{
-                MotionPanel(editor:editor){motion=false}.frame(maxHeight:UIScreen.main.bounds.height*0.52)
+                MotionPanel(editor:editor,close:{motion=false},showVideo:{dialog="video"}).frame(maxHeight:UIScreen.main.bounds.height*0.52)
             } else if editor.penActive{
                 PenToolbar(editor:editor)
             } else { dock }
@@ -125,7 +123,7 @@ struct EditorScreen:View {
             ScrollView {
                 Group {
                     switch id {
-                    case "add":AddPanel(editor:editor,photoItems:$photos,importFile:{importer=true},startPen:{panel=nil;dockOpen=false;editor.selection=[];editor.penActive=true},showPolygon:{polygon=true})
+                    case "add":AddPanel(editor:editor,photoItems:$photos,importFile:{importer=true},startPen:{panel=nil;dockOpen=false;editor.selection=[];editor.penActive=true},showPolygon:{dialog="polygon"})
                     case "style":if editor.selected.isEmpty {DocumentPanel(editor:editor)}else{InspectorPanel(editor:editor,importFont:{importer=true})}
                     case "layers":LayersPanel(editor:editor)
                     case "align":AlignPanel(editor:editor)
