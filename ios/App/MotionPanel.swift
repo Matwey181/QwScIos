@@ -12,7 +12,7 @@ struct MotionPresetCatalog:Decodable {
 
 struct MotionPanel:View {
     @ObservedObject var editor:Editor
-    @Environment(\.dismiss) private var dismiss
+    var close:()->Void
     @Environment(\.q) private var q
     @State private var time=0.0
     @State private var playing=false
@@ -32,17 +32,15 @@ struct MotionPanel:View {
     private var selectedKey:MotionKey?{selectedTrack?.keys.first{$0.t==keyTime}}
     var body:some View {
         VStack(spacing:0){
-            HStack{QIconButton(icon:"Back",label:"Готово"){dismiss()};Text("Анимация").font(qfont(22,.semibold));Spacer();QIconButton(icon:"Export",label:"Видео"){playing=false;exportVideo=true}}
-            MotionPreview(project:MotionEvaluator.frame(editor.project,time:time),renderer:editor.renderer,onDrag:{translation,state in moveTarget(translation,state:state)}).frame(maxHeight:230).padding(10)
-            HStack(spacing:12){
+            HStack(spacing:8){
                 QIconButton(icon:playing ? "Stop":"Play",label:"Воспроизведение"){playing.toggle();lastDate=nil;if time>=Double(data.dur){time=0}}
-                Text(String(format:"%.2f / %.2f с",time/1000,Double(data.dur)/1000)).font(qfont(14,.semibold)).monospacedDigit()
-                Spacer()
-                Button{previousKey()}label:{Image(systemName:"backward.end.fill")}
-                Button{nextKey()}label:{Image(systemName:"forward.end.fill")}
-                Button{addKey()}label:{Image(systemName:"diamond.fill")}.disabled(target.isEmpty)
-            }.padding(.horizontal,16)
-            Slider(value:$time,in:0...Double(max(1,data.dur)),onEditingChanged:{if $0{playing=false}}).tint(q.color("primary")).padding(.horizontal,20)
+                Text(String(format:"%.2f / %.2f с",time/1000,Double(data.dur)/1000)).font(qfont(14,.semibold)).monospacedDigit().lineLimit(1)
+                Spacer(minLength:0)
+                Button("Отменить"){playing=false;editor.undo()}.disabled(editor.undoStack.isEmpty)
+                Button("Готово"){close()}.accessibilityIdentifier("motion-done")
+            }.font(qfont(14,.medium)).padding(.horizontal,14)
+            Slider(value:$time,in:0...Double(max(1,data.dur)),onEditingChanged:{if $0{playing=false}}).tint(q.color("primary")).padding(.horizontal,14)
+            if !data.tracks.isEmpty{ScrollView(.vertical){timelineContent}.frame(maxHeight:96)}
             HStack{ForEach([("tracks","Свойства"),("templates","Шаблоны"),("curve","Кривая"),("more","Ещё")],id:\.0){id,title in QChip(title:title,selected:tab==id){tab=id}}}.padding(12)
             ScrollView{VStack(alignment:.leading,spacing:16){
                 if tab=="tracks"{tracksContent}
@@ -51,8 +49,12 @@ struct MotionPanel:View {
                 if tab=="more"{settingsContent}
             }.padding(16)}
         }
-        .background(q.color("surface"))
-        .onAppear{target=editor.selected.first?.id ?? editor.project.nodes.first?.id ?? ""}
+        .padding(.vertical,10).qSurface(28,"surfaceContainerLow",glass:true,alpha:0.985)
+        .accessibilityIdentifier("motion-bar")
+        .onAppear{target=editor.selected.first?.id ?? "";editor.motionEditing=true;editor.motionTime=time;editor.motionDrag={translation,state in moveTarget(translation,state:state)}}
+        .onChange(of:time){_,value in editor.motionTime=value}
+        .onChange(of:editor.selection){_,_ in target=editor.selected.first?.id ?? "";trackID=nil;keyTime=nil}
+        .onDisappear{playing=false;editor.motionEditing=false;editor.motionTime=0;editor.motionDrag=nil}
         .onReceive(timer){date in
             guard playing else{lastDate=nil;return}
             let delta=lastDate.map{date.timeIntervalSince($0)*1000} ?? 0;lastDate=date;time+=min(100,delta)
@@ -62,11 +64,25 @@ struct MotionPanel:View {
     }
     private var tracksContent:some View{
         VStack(alignment:.leading,spacing:14){
-            LinkChoiceField(title:"Объект",selection:$target,items:editor.project.nodes.map{($0.id,$0.name.isEmpty ? "Слой":$0.name)})
-            QToggle("Автоключ при перетаскивании превью",isOn:$autoKey)
+            if target.isEmpty{Text("Выберите объект на холсте").font(qfont(13)).foregroundStyle(q.color("onSurfaceVariant"))}
+            QToggle("Автоключ при перемещении",isOn:$autoKey)
             if let n=editor.project.nodes.first(where:{$0.id==target}),!n.group.isEmpty{QToggle("Анимировать всю группу",isOn:Binding(get:{group},set:{v in group=v;if v && !MotionData.properties.prefix(7).contains(where:{$0.0==property}){property="x"}}))}
             LinkChoiceField(title:"Свойство",selection:$property,items:group ? Array(MotionData.properties.prefix(7)):MotionData.properties)
             LinkPill(title:"Добавить ключ в текущей позиции",icon:"diamond.fill",prominent:true){addKey()}.disabled(target.isEmpty)
+            if let key=selectedKey,let tr=selectedTrack{
+                StudioCard(title:"Ключ \(key.t) мс"){
+                    QNumber(title:"Время, мс",value:Binding(get:{CGFloat(key.t)},set:{v in let t=min(data.dur,max(0,Int(v)));updateKey{ $0.t=t };keyTime=t}))
+                    if tr.prop=="fill"{ColorPicker("Цвет",selection:Binding(get:{Color(argb:key.c)},set:{v in updateKey{$0.c=UIColor(v).argb}}))}
+                    else if tr.prop=="shape"{LinkChoiceField(title:"Форма",selection:Binding(get:{key.s},set:{v in updateKey{$0.s=v}}),items:Catalog.shared.shapes.map{($0.id,$0.name)})}
+                    else{QNumber(title:"Значение",value:Binding(get:{CGFloat(key.v)},set:{v in updateKey{$0.v=Double(v)}}))}
+                    Button("Настроить кривую"){tab="curve"}
+                    Button("Удалить ключ",role:.destructive){edit{m in if let i=m.tracks.firstIndex(where:{$0.id==tr.id}){m.tracks[i].keys.removeAll{$0.t==key.t}}};keyTime=nil}
+                }
+            }
+        }
+    }
+    private var timelineContent:some View{
+        VStack(spacing:4){
             ForEach(data.tracks){tr in
                 VStack(alignment:.leading,spacing:8){
                     HStack{
@@ -85,17 +101,7 @@ struct MotionPanel:View {
                     }.frame(height:32)
                 }.padding(12).qSurface(18,trackID==tr.id ? "secondaryContainer":"surfaceContainer")
             }
-            if let key=selectedKey,let tr=selectedTrack{
-                StudioCard(title:"Ключ \(key.t) мс"){
-                    QNumber(title:"Время, мс",value:Binding(get:{CGFloat(key.t)},set:{v in let t=min(data.dur,max(0,Int(v)));updateKey{ $0.t=t };keyTime=t}))
-                    if tr.prop=="fill"{ColorPicker("Цвет",selection:Binding(get:{Color(argb:key.c)},set:{v in updateKey{$0.c=UIColor(v).argb}}))}
-                    else if tr.prop=="shape"{LinkChoiceField(title:"Форма",selection:Binding(get:{key.s},set:{v in updateKey{$0.s=v}}),items:Catalog.shared.shapes.map{($0.id,$0.name)})}
-                    else{QNumber(title:"Значение",value:Binding(get:{CGFloat(key.v)},set:{v in updateKey{$0.v=Double(v)}}))}
-                    Button("Настроить кривую"){tab="curve"}
-                    Button("Удалить ключ",role:.destructive){edit{m in if let i=m.tracks.firstIndex(where:{$0.id==tr.id}){m.tracks[i].keys.removeAll{$0.t==key.t}}};keyTime=nil}
-                }
-            }
-        }
+        }.padding(.horizontal,14)
     }
     private var templatesContent:some View{
         VStack(alignment:.leading,spacing:14){

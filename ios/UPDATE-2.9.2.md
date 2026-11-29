@@ -46,3 +46,7 @@ generator and does not yet generate the new 2.9.2 timeline playback code.
 Validation: the CI workflow builds the arm64 IPA and runs motion/model/video
 round-trip checks plus the existing Apple widget/rendering regression suite.
 Real-device performance depends on project size, glass area and video resolution.
+
+### Original editor placement (0.13.2)
+
+Verified against the 2.9.2 APK Compose hierarchy: animation is entered through the editor menu and replaces the bottom dock with a rounded 28 dp panel capped at 52% screen height. The canvas remains visible and scrubs in place; selecting an animated object uses its current frame, and dragging creates keys. Playback/time/undo/done, the timeline and Properties/Templates/Curve/More retain their original order. Pen and polygon are the second row in Add → Basics. Video export is in Animation → More. Background image insertion is beside the canvas background settings. Pen replaces the bottom dock as in the APK.

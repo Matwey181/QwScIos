@@ -21,7 +21,6 @@ struct EditorScreen:View {
     @State private var motion=false
     @State private var video=false
     @State private var polygon=false
-    @State private var backgroundPhoto:PhotosPickerItem?
     @StateObject private var recorder=CanvasRecorder()
     @AppStorage("pngScale") private var pngScale=2.0
     init(project:Project,store:ProjectStore) { _editor=StateObject(wrappedValue:Editor(project,store:store)) }
@@ -51,10 +50,9 @@ struct EditorScreen:View {
         .sheet(isPresented:$editor.showLayerPicker){OverlapLayerPicker(editor:editor).modifier(OriginalTheme())}
         .fullScreenCover(isPresented:$preview){DesignPreviewPanel(editor:editor).modifier(OriginalTheme())}
         .fullScreenCover(isPresented:$history){ProjectHistoryPanel(editor:editor).modifier(OriginalTheme())}
-        .fullScreenCover(isPresented:$motion){MotionPanel(editor:editor).modifier(OriginalTheme())}
         .sheet(isPresented:$video){MotionVideoPanel(editor:editor).modifier(OriginalTheme())}
         .sheet(isPresented:$polygon){PolygonPanel(editor:editor).modifier(OriginalTheme())}
-        .onChange(of:backgroundPhoto){_,item in Task{@MainActor in do{if let data=try await item?.loadTransferable(type:Data.self){try editor.addBackground(data)}}catch{editor.error=error.localizedDescription};backgroundPhoto=nil}}
+
         .sheet(item:$shared) { ShareSheet(urls:[$0.url]) }
         .fileImporter(isPresented:$importer,allowedContentTypes:[.data],allowsMultipleSelection:false) { result in switch result { case .success(let urls):if let url=urls.first{importFile(url)};case .failure(let e):editor.error=e.localizedDescription } }
         .onChange(of:photos) { _,items in Task { for item in items{do{if let data=try await item.loadTransferable(type:Data.self){try editor.addImage(data,name:"Картинка")}}catch{editor.error=error.localizedDescription}};photos=[] } }
@@ -68,11 +66,11 @@ struct EditorScreen:View {
     }
     private var topBar:some View {
         HStack(spacing:8) {
-            QIconButton(icon:"Back",label:"Закрыть редактор"){editor.saveNow();dismiss()}.qSurface(24,"surfaceContainerHigh")
+            QIconButton(icon:"Back",label:"Закрыть редактор"){if motion{motion=false}else if editor.penActive{editor.penActive=false;editor.penKnots=[]}else{editor.saveNow();dismiss()}}.qSurface(24,"surfaceContainerHigh")
             Button { panel="document" } label:{Text(editor.project.name+(editor.project.pages.count>1 ? " | \(editor.project.active+1)/\(editor.project.pages.count)":"")).font(qfont(14,.semibold)).lineLimit(1).padding(.horizontal,18).padding(.vertical,13).qSurface(28,"surfaceContainerHigh")}.buttonStyle(.plain)
             Spacer(minLength:0)
             HStack(spacing:0) {
-                QIconButton(icon:editor.playing ? "Stop":"Play",label:editor.playing ? "Остановить":"Играть",selected:editor.playing){panel=nil;dockOpen=false;editor.togglePlay()}.accessibilityIdentifier("play")
+                QIconButton(icon:editor.playing ? "Stop":"Play",label:editor.playing ? "Остановить":"Играть",selected:editor.playing){panel=nil;dockOpen=false;motion=false;editor.penActive=false;editor.togglePlay()}.accessibilityIdentifier("play")
                 QIconButton(icon:"Undo",label:"Отменить",enabled:!editor.undoStack.isEmpty && !editor.playing){editor.undo()}.accessibilityIdentifier("undo")
                 QIconButton(icon:"Redo",label:"Повторить",enabled:!editor.redoStack.isEmpty && !editor.playing){editor.redo()}
                 QIconButton(icon:"More",label:"Меню"){menu.toggle()}
@@ -87,14 +85,16 @@ struct EditorScreen:View {
                 if editor.project.pages.count<2 && !editor.playing { QIconButton(icon:"Screens",label:"Экраны",size:36){dialog="screens"}.qSurface(20,"surfaceContainerHigh") }
                 Spacer()
             }
-            if !editor.selection.isEmpty && !editor.playing { SelectionPill(editor:editor,expanded:$dockOpen,openPanel:{panel=$0;dockOpen=false},echo:{dialog=editor.selected.count==2 ? "blend":"echo"}) }
-            if let panel,!editor.playing { floatingPanel(panel).transition(.move(edge:.bottom).combined(with:.opacity)) }
+            if !editor.selection.isEmpty && !editor.playing && !motion { SelectionPill(editor:editor,expanded:$dockOpen,openPanel:{panel=$0;dockOpen=false},echo:{dialog=editor.selected.count==2 ? "blend":"echo"}) }
+            if let panel,!editor.playing && !motion { floatingPanel(panel).transition(.move(edge:.bottom).combined(with:.opacity)) }
             if editor.playing {
                 HStack(spacing:8){
                     QChip(title:"Выйти"){editor.togglePlay()}
                     QChip(title:editor.originalPlay.frozen ? "Продолжить":"Заморозить",selected:editor.originalPlay.frozen){editor.originalPlay.toggleFreeze()}
                     QChip(title:recorder.recording ? "Стоп запись":"Запись",selected:recorder.recording){if recorder.recording{finishRecording()}else{do{let edge=UserDefaults.standard.integer(forKey:"recordEdge");try recorder.start(editor,longEdge:[720,1080,1440,2160].contains(edge) ? edge:1080);editor.recordTouch={point in recorder.touch(point)}}catch{editor.error=error.localizedDescription}}}
                 }.padding(12).qSurface(28,"surfaceContainerHigh")
+            } else if motion{
+                MotionPanel(editor:editor){motion=false}.frame(maxHeight:UIScreen.main.bounds.height*0.52)
             } else if editor.penActive{
                 PenToolbar(editor:editor)
             } else { dock }
@@ -125,7 +125,7 @@ struct EditorScreen:View {
             ScrollView {
                 Group {
                     switch id {
-                    case "add":AddPanel(editor:editor,photoItems:$photos,importFile:{importer=true})
+                    case "add":AddPanel(editor:editor,photoItems:$photos,importFile:{importer=true},startPen:{panel=nil;dockOpen=false;editor.selection=[];editor.penActive=true},showPolygon:{polygon=true})
                     case "style":if editor.selected.isEmpty {DocumentPanel(editor:editor)}else{InspectorPanel(editor:editor,importFont:{importer=true})}
                     case "layers":LayersPanel(editor:editor)
                     case "align":AlignPanel(editor:editor)
@@ -137,12 +137,9 @@ struct EditorScreen:View {
     }
     private var menuContent:some View {
         ScrollView {VStack(spacing:0) {
+            menuItem("Play","Анимация"){panel=nil;dockOpen=false;editor.penActive=false;motion=true}.accessibilityIdentifier("menu-animation")
             menuItem("Eye","Чистый предпросмотр · экраны и темы"){preview=true}
-            menuItem("Play","Анимация · ключи и шаблоны"){panel=nil;motion=true}
-            menuItem("Export","Видео MP4 / последовательность PNG"){video=true}
-            menuItem("Style","Перо · нарисовать контур"){panel=nil;editor.selection=[];editor.penActive=true}
-            menuItem("Shapes","Многоугольник / звезда"){polygon=true}
-            PhotosPicker(selection:$backgroundPhoto,matching:.images){HStack(spacing:12){QIcon(id:"Image");Text("Изображение фона").font(qfont(14));Spacer()}.padding(.horizontal,12).frame(height:48)}.buttonStyle(.plain)
+
             menuItem("Fit","Вписать в экран"){editor.fitVersion += 1}
             menuItem("Grid",editor.showGrid ? "Скрыть сетку":"Показать сетку"){editor.showGrid.toggle()}
             menuItem("Guides",editor.snap ? "Отключить привязки":"Включить привязки"){editor.snap.toggle()}

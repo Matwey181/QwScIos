@@ -42,8 +42,9 @@ struct EditorCanvas:UIViewRepresentable {
         for recognizer in gestureRecognizers ?? []{recognizer.delegate=self}
     }
     required init?(coder:NSCoder) { fatalError() }
-    var scale:CGFloat { max(0.01,min((bounds.width-48)/editor.project.w,(bounds.height-240)/editor.project.h))*zoom }
-    var origin:CGPoint { CGPoint(x:(bounds.width-editor.project.w*scale)/2+pan.x,y:88+(bounds.height-240-editor.project.h*scale)/2+pan.y) }
+    private var canvasHeight:CGFloat{editor.motionEditing ? max(80,bounds.height*0.48-100):bounds.height-240}
+    var scale:CGFloat { max(0.01,min((bounds.width-48)/editor.project.w,canvasHeight/editor.project.h))*zoom }
+    var origin:CGPoint { CGPoint(x:(bounds.width-editor.project.w*scale)/2+pan.x,y:88+(canvasHeight-editor.project.h*scale)/2+pan.y) }
     func document(_ p:CGPoint)->CGPoint { CGPoint(x:(p.x-origin.x)/scale,y:(p.y-origin.y)/scale) }
     override func draw(_ rect:CGRect) {
         guard let ctx=UIGraphicsGetCurrentContext() else { return }
@@ -65,7 +66,7 @@ struct EditorCanvas:UIViewRepresentable {
             for y in (editor.project.studio?.guidesY ?? [])+editor.snapGuidesY{ctx.move(to:CGPoint(x:0,y:y));ctx.addLine(to:CGPoint(x:editor.project.w,y:y))}
             ctx.strokePath();ctx.restoreGState()
         }
-        editor.renderer.draw(editor.playing ? (editor.originalPlay.display ?? editor.project):AdvancedLinkEngine.markers(editor.canvasProject),in:ctx,background:false,includeReferences:!editor.playing)
+        editor.renderer.draw(editor.playing ? (editor.originalPlay.display ?? editor.project):(editor.motionEditing ? MotionEvaluator.frame(editor.project,time:editor.motionTime):AdvancedLinkEngine.markers(editor.canvasProject)),in:ctx,background:false,includeReferences:!editor.playing)
         if editor.penActive{editor.drawPen(in:ctx,scale:scale)}
         if !editor.playing {
             ctx.saveGState();ctx.setStrokeColor(UIColor.systemRed.withAlphaComponent(0.65).cgColor);ctx.setLineWidth(1.25/scale)
@@ -83,7 +84,7 @@ struct EditorCanvas:UIViewRepresentable {
             ctx.setStrokeColor(UIColor.systemOrange.withAlphaComponent(0.8).cgColor);ctx.setLineWidth(1/scale);ctx.setLineDash(phase:0,lengths:[5/scale,4/scale])
             for y in [top,editor.project.h-bottom]{ctx.move(to:CGPoint(x:0,y:y));ctx.addLine(to:CGPoint(x:editor.project.w,y:y))};ctx.strokePath();ctx.restoreGState()
         }
-        if !editor.playing,let box=editor.bounds {
+        if !editor.playing && !editor.motionEditing,let box=editor.bounds {
             ctx.setLineWidth(2/scale);ctx.setStrokeColor(UIColor(argb:palette.argb("primary")).cgColor);ctx.setFillColor(UIColor(argb:palette.argb("surface")).cgColor);ctx.stroke(box)
             let corners=[CGPoint(x:box.minX,y:box.minY),CGPoint(x:box.maxX,y:box.minY),CGPoint(x:box.maxX,y:box.maxY),CGPoint(x:box.minX,y:box.maxY)]
             for p in corners { let r=CGRect(x:p.x-7/scale,y:p.y-7/scale,width:14/scale,height:14/scale);let path=CGPath(roundedRect:r,cornerWidth:5/scale,cornerHeight:5/scale,transform:nil);ctx.addPath(path);ctx.drawPath(using:.fillStroke) }
@@ -97,7 +98,7 @@ struct EditorCanvas:UIViewRepresentable {
     }
     override func layoutSubviews(){super.layoutSubviews();positionRatioButton()}
     private func positionRatioButton(){
-        guard !editor.playing,let box=editor.bounds,editor.selected.count != 1 || editor.selected.first?.kind != "TEXT" else{ratioButton.isHidden=true;return}
+        guard !editor.playing && !editor.motionEditing,let box=editor.bounds,editor.selected.count != 1 || editor.selected.first?.kind != "TEXT" else{ratioButton.isHidden=true;return}
         ratioButton.isHidden=false
         ratioButton.frame=CGRect(x:min(max(8,origin.x+box.maxX*scale-36),bounds.width-48),y:min(max(74,origin.y+box.minY*scale-42),bounds.height-50),width:40,height:36)
         let locked=editor.selected.allSatisfy(\.ratioLock)
@@ -129,6 +130,7 @@ struct EditorCanvas:UIViewRepresentable {
             if let color=editor.renderer.sample(editor.canvasProject,at:point){RecentColors.shared.record(color);editor.change{n in n[keyPath:key]=color;if key==\Node.fill{n.fillToken = -1};if key==\Node.stroke{n.strokeToken = -1}}}
             editor.eyedropTarget=nil;return
         }
+        if editor.motionEditing{let frame=MotionEvaluator.frame(editor.project,time:editor.motionTime);editor.choose(frame.nodes.reversed().first{$0.visible && !$0.locked && $0.contains(point)}.flatMap{hit in editor.project.nodes.first{$0.id==hit.id}});return}
         if editor.playing { editor.interact(at:point) }
         else { editor.choose(editor.editableNodes.reversed().first { $0.visible && !$0.locked && !$0.mask && $0.contains(point) }) }
     }
@@ -150,6 +152,11 @@ struct EditorCanvas:UIViewRepresentable {
     }
     @objc func drag(_ g:UIPanGestureRecognizer) {
         let p=document(g.location(in:self))
+        if editor.motionEditing{
+            let t=g.translation(in:self)
+            editor.motionDrag?(CGPoint(x:t.x/scale,y:t.y/scale),g.state)
+            setNeedsDisplay();return
+        }
         if editor.penActive{
             if g.state == .began{editor.penBegin(p,threshold:18/scale)}
             if g.state == .changed{editor.penDrag(p)}

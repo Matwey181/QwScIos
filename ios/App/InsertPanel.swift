@@ -5,6 +5,8 @@ struct AddPanel:View {
     @ObservedObject var editor:Editor
     @Binding var photoItems:[PhotosPickerItem]
     var importFile:()->Void
+    var startPen:()->Void
+    var showPolygon:()->Void
     @Environment(\.q) var q
     @State private var tab=0
     @State private var category="loader"
@@ -20,11 +22,17 @@ struct AddPanel:View {
         }
     }
     private var basics:some View {
+        VStack(spacing:12){
         HStack(spacing:12) {
             basic("RECT","Прямоугольник","Rect")
             basic("ELLIPSE","Эллипс","Ellipse")
             basic("TEXT","Текст","Text")
             PhotosPicker(selection:$photoItems,maxSelectionCount:12,matching:.images){tile("Картинка","Image")}.buttonStyle(QPressStyle()).simultaneousGesture(LongPressGesture().onEnded{_ in importFile()})
+        }
+        HStack(spacing:12){
+            Button(action:startPen){tile("Перо","Style")}.buttonStyle(QPressStyle()).accessibilityIdentifier("add-pen")
+            Button(action:showPolygon){tile("Многоугольник","Shapes")}.buttonStyle(QPressStyle()).accessibilityIdentifier("add-polygon")
+        }
         }.padding(.top,4)
     }
     private func tile(_ title:String,_ icon:String)->some View { VStack(spacing:6){QIcon(id:icon,size:28,tint:q.color("primary"));Text(title).font(qfont(12,.medium)).lineLimit(1)}.frame(maxWidth:.infinity).frame(height:88).qSurface(20,"surfaceContainerHighest") }
@@ -62,4 +70,16 @@ struct QToggle:View {
     @Binding var isOn:Bool
     init(_ title:String,isOn:Binding<Bool>){self.title=title;self._isOn=isOn}
     var body:some View { HStack{Text(title).font(qfont(14));Spacer();QSwitch(on:$isOn)}.frame(minHeight:40) }
+}
+
+struct BackgroundImageControls:View{
+    @ObservedObject var editor:Editor
+    @State private var item:PhotosPickerItem?
+    var body:some View{
+        PhotosPicker(selection:$item,matching:.images){Label("Изображение фона",systemImage:"photo").font(qfont(14,.medium))}
+            .onChange(of:item){_,value in Task{@MainActor in
+                do{if let data=try await value?.loadTransferable(type:Data.self){try editor.addBackground(data)}}catch{editor.error=error.localizedDescription}
+                item=nil
+            }}
+    }
 }

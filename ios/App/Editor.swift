@@ -20,6 +20,9 @@ import SwiftUI
     @Published var snapGuidesY:[CGFloat]=[]
     @Published var canvasScale:CGFloat=1
     @Published var error:String?
+    @Published var motionEditing=false
+    @Published var motionTime=0.0
+    var motionDrag:((CGPoint,UIGestureRecognizer.State)->Void)?
     @Published var penActive=false
     @Published var penKnots:[PenKnot]=[]
     @Published var penClosed=false
