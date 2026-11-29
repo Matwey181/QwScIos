@@ -67,8 +67,12 @@ struct MotionPanel:View {
             if target.isEmpty{Text("Выберите объект на холсте").font(qfont(13)).foregroundStyle(q.color("onSurfaceVariant"))}
             QToggle("Автоключ при перемещении",isOn:$autoKey)
             if let n=editor.project.nodes.first(where:{$0.id==target}),!n.group.isEmpty{QToggle("Анимировать всю группу",isOn:Binding(get:{group},set:{v in group=v;if v && !MotionData.properties.prefix(7).contains(where:{$0.0==property}){property="x"}}))}
-            LinkChoiceField(title:"Свойство",selection:$property,items:group ? Array(MotionData.properties.prefix(7)):MotionData.properties)
-            LinkPill(title:"Добавить ключ в текущей позиции",icon:"diamond.fill",prominent:true){addKey()}.disabled(target.isEmpty)
+            if let node=editor.project.nodes.first(where:{$0.id==target}){
+                Text(group ? "Группа":(node.name.isEmpty ? "Слой":node.name)).font(qfont(14,.semibold))
+                ForEach(group ? Array(MotionData.properties.prefix(7)):Array(MotionData.properties.prefix(11)),id:\.0){id,title in
+                    motionProperty(id,title: title,node:node)
+                }
+            }
             if let key=selectedKey,let tr=selectedTrack{
                 StudioCard(title:"Ключ \(key.t) мс"){
                     QNumber(title:"Время, мс",value:Binding(get:{CGFloat(key.t)},set:{v in let t=min(data.dur,max(0,Int(v)));updateKey{ $0.t=t };keyTime=t}))
@@ -79,6 +83,45 @@ struct MotionPanel:View {
                     Button("Удалить ключ",role:.destructive){edit{m in if let i=m.tracks.firstIndex(where:{$0.id==tr.id}){m.tracks[i].keys.removeAll{$0.t==key.t}}};keyTime=nil}
                 }
             }
+        }
+    }
+    private func propertyTrack(_ id:String,node:Node)->MotionTrack?{
+        let grouped=group && !node.group.isEmpty,ref=grouped ? node.group:node.id
+        return data.tracks.last{$0.ref==ref && $0.group==grouped && $0.prop==id}
+    }
+    private func propertyRest(_ id:String,node:Node)->Double{
+        ["sc":1,"sx":1,"sy":1,"op":1,"cr":Double(node.corner),"w":Double(node.w),"h":Double(node.h),"bl":Double(node.softBlur)][id] ?? 0
+    }
+    private func propertyRange(_ id:String)->ClosedRange<Double>{
+        let edge=Double(max(editor.project.w,editor.project.h))
+        switch id{
+        case "x","y":return -edge*0.6...edge*0.6
+        case "sc","sx","sy":return 0...3
+        case "rot":return -360...360
+        case "op":return 0...1
+        case "cr":return 0...200
+        case "bl":return 0...40
+        default:return 0...edge
+        }
+    }
+    private func motionProperty(_ id:String,title:String,node:Node)->some View{
+        let tr=propertyTrack(id,node:node),value=tr?.value(time,propertyRest(id,node:node)) ?? propertyRest(id,node:node)
+        let key=tr?.keys.first{abs($0.t-Int(time))<1},range=propertyRange(id)
+        return VStack(spacing:0){
+            HStack{
+                Text(title).font(qfont(13,.medium)).foregroundStyle(q.color("onSurfaceVariant"))
+                Spacer()
+                Text(String(format:"%.2f",value)).font(qfont(12,.medium)).monospacedDigit()
+                Button{property=id;if let tr,let key{edit{m in if let i=m.tracks.firstIndex(where:{$0.id==tr.id}){m.tracks[i].keys.removeAll{$0.t==key.t}}}}else{addKey()}}label:{Image(systemName:key==nil ? "diamond":"diamond.fill").frame(width:44,height:40)}
+            }
+            Slider(value:Binding(get:{min(range.upperBound,max(range.lowerBound,value))},set:{v in
+                property=id
+                var track=propertyTrack(id,node:node) ?? MotionTrack(group:group && !node.group.isEmpty,ref:group && !node.group.isEmpty ? node.group:node.id,prop:id)
+                let t=Int(time),old=track.keys.first{$0.t==t}
+                track.keys.removeAll{$0.t==t};track.keys.append(MotionKey(t:t,v:v,e:old?.e ?? MotionCurve.standard));track.keys.sort{$0.t<$1.t}
+                var m=data;if let i=m.tracks.firstIndex(where:{$0.id==track.id}){m.tracks[i]=track}else{m.tracks.append(track)};editor.project.motion=m
+                trackID=track.id;keyTime=t
+            }),in:range,onEditingChanged:{active in playing=false;if active{editor.checkpoint()}else{editor.saveSoon()}}).tint(q.color("primary"))
         }
     }
     private var timelineContent:some View{
