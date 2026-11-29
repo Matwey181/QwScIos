@@ -52,7 +52,6 @@ struct MotionPanel:View {
             }.padding(16)}
         }
         .padding(.vertical,10).qSurface(28,"surfaceContainerLow",glass:true,alpha:0.985)
-        .accessibilityIdentifier("motion-bar")
         .onAppear{target=editor.selected.first?.id ?? "";editor.motionEditing=true;editor.motionTime=time;editor.motionDrag={translation,state in moveTarget(translation,state:state)}}
         .onChange(of:time){_,value in editor.motionTime=value}
         .onChange(of:editor.selection){_,_ in target=editor.selected.first?.id ?? "";trackID=nil;keyTime=nil}
