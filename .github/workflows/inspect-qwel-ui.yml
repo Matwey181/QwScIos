@@ -1,0 +1,37 @@
+name: Inspect Qwel UI result
+on:
+  push:
+    branches: [codex/qwel-ui-review]
+    paths: [.github/workflows/inspect-qwel-ui.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read exact test failure and UI hierarchy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/Matwey181/QwScIos/actions/artifacts/15308267474/zip > result.zip
+          python3 - <<'PY'
+          import zipfile,re,pathlib
+          z=zipfile.ZipFile('result.zip')
+          text=z.read('motion-test.log').decode(errors='replace')
+          print('EXACT TEST FAILURES')
+          for line in text.splitlines():
+              if re.search(r'error:|XCTAssert|failed|Failed|TEST FAILED',line): print(line)
+          name=next((n for n in z.namelist() if n.endswith('3A52A866-E14A-461D-BAB1-D1F414DB994F.txt')),None)
+          if name:
+              print('UI HIERARCHY')
+              print(z.read(name).decode(errors='replace')[:22000])
+          dest=pathlib.Path('diagnostics/110');dest.mkdir(parents=True,exist_ok=True)
+          for i,n in enumerate([n for n in z.namelist() if n.startswith('build/test-attachments/') and n.lower().endswith('.png')][:10]):
+              p=dest/pathlib.Path(n).name;p.write_bytes(z.read(n));print('SCREENSHOT',str(p))
+          PY
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add diagnostics
+          if ! git diff --cached --quiet; then git commit -m "Retain panel review screenshots from build 110"; git push; fi
