@@ -41,7 +41,9 @@ struct MotionPanel:View {
             }.font(qfont(14,.medium)).padding(.horizontal,14)
             Slider(value:$time,in:0...Double(max(1,data.dur)),onEditingChanged:{if $0{playing=false}}).tint(q.color("primary")).padding(.horizontal,14)
             if !data.tracks.isEmpty{ScrollView(.vertical){timelineContent}.frame(maxHeight:96)}
-            HStack{ForEach([("tracks","Свойства"),("templates","Шаблоны"),("curve","Кривая"),("more","Ещё")],id:\.0){id,title in QChip(title:title,selected:tab==id){tab=id}}}.padding(12)
+            HStack(spacing:6){ForEach([("tracks","Свойства"),("templates","Шаблоны"),("curve","Кривая"),("more","Ещё")],id:\.0){id,title in
+                Button{tab=id}label:{Text(title).font(qfont(12,.medium)).lineLimit(1).padding(.horizontal,6).frame(maxWidth:.infinity,minHeight:36).background(tab==id ? q.color("secondaryContainer"):.clear,in:RoundedRectangle(cornerRadius:8)).overlay(RoundedRectangle(cornerRadius:8).stroke(tab==id ? .clear:q.color("outline"),lineWidth:1))}.buttonStyle(QPressStyle())
+            }}.padding(.horizontal,14).padding(.vertical,8)
             ScrollView{VStack(alignment:.leading,spacing:16){
                 if tab=="tracks"{tracksContent}
                 if tab=="templates"{templatesContent}
@@ -56,7 +58,7 @@ struct MotionPanel:View {
         .onChange(of:editor.selection){_,_ in target=editor.selected.first?.id ?? "";trackID=nil;keyTime=nil}
         .onDisappear{playing=false;editor.motionEditing=false;editor.motionTime=0;editor.motionDrag=nil}
         .onReceive(timer){date in
-            guard playing else{lastDate=nil;return}
+            guard playing else{return}
             let delta=lastDate.map{date.timeIntervalSince($0)*1000} ?? 0;lastDate=date;time+=min(100,delta)
             if time>Double(data.dur){if data.loop{time=time.truncatingRemainder(dividingBy:Double(data.dur))}else{time=Double(data.dur);playing=false}}
         }

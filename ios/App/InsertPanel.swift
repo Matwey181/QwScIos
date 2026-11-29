@@ -30,7 +30,7 @@ struct AddPanel:View {
             PhotosPicker(selection:$photoItems,maxSelectionCount:12,matching:.images){tile("Картинка","Image")}.buttonStyle(QPressStyle()).simultaneousGesture(LongPressGesture().onEnded{_ in importFile()})
         }
         HStack(spacing:12){
-            Button(action:startPen){tile("Перо","Style")}.buttonStyle(QPressStyle()).accessibilityIdentifier("add-pen")
+            Button(action:startPen){tile("Перо","Edit")}.buttonStyle(QPressStyle()).accessibilityIdentifier("add-pen")
             Button(action:showPolygon){tile("Многоугольник","Shapes")}.buttonStyle(QPressStyle()).accessibilityIdentifier("add-polygon")
         }
         }.padding(.top,4)

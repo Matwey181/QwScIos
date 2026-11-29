@@ -42,7 +42,7 @@ struct EditorCanvas:UIViewRepresentable {
         for recognizer in gestureRecognizers ?? []{recognizer.delegate=self}
     }
     required init?(coder:NSCoder) { fatalError() }
-    private var canvasHeight:CGFloat{editor.motionEditing ? max(80,bounds.height*0.48-100):bounds.height-240}
+    private var canvasHeight:CGFloat{editor.motionEditing ? max(80,bounds.height-UIScreen.main.bounds.height*0.52-156):bounds.height-240}
     var scale:CGFloat { max(0.01,min((bounds.width-48)/editor.project.w,canvasHeight/editor.project.h))*zoom }
     var origin:CGPoint { CGPoint(x:(bounds.width-editor.project.w*scale)/2+pan.x,y:88+(canvasHeight-editor.project.h*scale)/2+pan.y) }
     func document(_ p:CGPoint)->CGPoint { CGPoint(x:(p.x-origin.x)/scale,y:(p.y-origin.y)/scale) }
