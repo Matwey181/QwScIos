@@ -23,30 +23,7 @@ struct EditorScreen:View {
     @AppStorage("pngScale") private var pngScale=2.0
     init(project:Project,store:ProjectStore) { _editor=StateObject(wrappedValue:Editor(project,store:store)) }
     var body:some View {
-        ZStack {
-            EditorCanvas(editor:editor).accessibilityIdentifier("editorCanvas")
-            if editor.project.nodes.isEmpty && panel==nil {
-                Text("Лист пуст. Нажмите '+' внизу или задержите палец на листе, чтобы добавить фигуру.").font(qfont(16)).foregroundStyle(q.color("onSurfaceVariant")).multilineTextAlignment(.center).padding(.horizontal,56).allowsHitTesting(false)
-            }
-            VStack(spacing:0) { topBar;Spacer();bottomBlock }.padding(.horizontal,8).padding(.bottom,8)
-            if menu {
-                Color.black.opacity(0.001).ignoresSafeArea().onTapGesture{menu=false}
-                VStack { HStack { Spacer();menuContent.frame(width:265).padding(.top,62) };Spacer() }.padding(.trailing,8)
-            }
-            if editor.eyedropTarget != nil { VStack{HStack{Text("Нажмите на цвет на холсте").font(qfont(14));Spacer();QIconButton(icon:"Close",label:"Отмена"){editor.eyedropTarget=nil}}.padding(.leading,18).qSurface(28,"surfaceContainerHigh").padding(.top,72);Spacer()}.padding(.horizontal,16).allowsHitTesting(true) }
-            if let dialog {
-                Color.black.opacity(0.4).ignoresSafeArea().onTapGesture{self.dialog=nil}
-                Group {
-                    if dialog=="polygon" {PolygonPanel(editor:editor){self.dialog=nil}}
-                    else if dialog=="video" {MotionVideoPanel(editor:editor){self.dialog=nil}}
-                    else if dialog=="echo" { EchoPanel(editor:editor){self.dialog=nil} }
-                    else if dialog=="blend" { BlendPanel(editor:editor){self.dialog=nil} }
-                    else if dialog=="screens" { ScreensPanel(editor:editor){self.dialog=nil} }
-                    else if dialog=="text",let id=editor.selected.first?.id { TextEditPanel(editor:editor,nodeID:id){self.dialog=nil} }
-                    else { ExportPanel(editor:editor,export:export){self.dialog=nil} }
-                }.padding(.horizontal,28)
-            }
-        }
+        canvasContent
         .sheet(isPresented:$editor.showLayerPicker){OverlapLayerPicker(editor:editor).modifier(OriginalTheme())}
         .fullScreenCover(isPresented:$preview){DesignPreviewPanel(editor:editor).modifier(OriginalTheme())}
         .fullScreenCover(isPresented:$history){ProjectHistoryPanel(editor:editor).modifier(OriginalTheme())}
@@ -61,6 +38,37 @@ struct EditorScreen:View {
         .onDisappear { recorder.cancel();if editor.playing{editor.originalPlay.stop()};editor.saveNow() }
         .onChange(of:editor.playing){_,playing in if !playing && recorder.recording{finishRecording()}}
         .alert("Не удалось выполнить действие",isPresented:Binding(get:{editor.error != nil},set:{if !$0{editor.error=nil}})){Button("OK"){editor.error=nil}}message:{Text(editor.error ?? "")}
+    }
+    private var canvasContent:some View {
+        ZStack {
+            EditorCanvas(editor:editor).accessibilityIdentifier("editorCanvas")
+            if editor.project.nodes.isEmpty && panel==nil {
+                Text("Лист пуст. Нажмите '+' внизу или задержите палец на листе, чтобы добавить фигуру.").font(qfont(16)).foregroundStyle(q.color("onSurfaceVariant")).multilineTextAlignment(.center).padding(.horizontal,56).allowsHitTesting(false)
+            }
+            VStack(spacing:0) { topBar;Spacer();bottomBlock }.padding(.horizontal,8).padding(.bottom,8)
+            if menu {
+                Color.black.opacity(0.001).ignoresSafeArea().onTapGesture{menu=false}
+                VStack { HStack { Spacer();menuContent.frame(width:265).padding(.top,62) };Spacer() }.padding(.trailing,8)
+            }
+            if editor.eyedropTarget != nil { VStack{HStack{Text("Нажмите на цвет на холсте").font(qfont(14));Spacer();QIconButton(icon:"Close",label:"Отмена"){editor.eyedropTarget=nil}}.padding(.leading,18).qSurface(28,"surfaceContainerHigh").padding(.top,72);Spacer()}.padding(.horizontal,16).allowsHitTesting(true) }
+            if let dialog {
+                Color.black.opacity(0.4).ignoresSafeArea().onTapGesture{self.dialog=nil}
+                modalContent(dialog).padding(.horizontal,28)
+            }
+        }
+    }
+    private func modalContent(_ kind:String)->AnyView {
+        switch kind {
+        case "polygon":return AnyView(PolygonPanel(editor:editor){dialog=nil})
+        case "video":return AnyView(MotionVideoPanel(editor:editor){dialog=nil})
+        case "echo":return AnyView(EchoPanel(editor:editor){dialog=nil})
+        case "blend":return AnyView(BlendPanel(editor:editor){dialog=nil})
+        case "screens":return AnyView(ScreensPanel(editor:editor){dialog=nil})
+        case "text":
+            if let id=editor.selected.first?.id{return AnyView(TextEditPanel(editor:editor,nodeID:id){dialog=nil})}
+            return AnyView(EmptyView())
+        default:return AnyView(ExportPanel(editor:editor,export:export){dialog=nil})
+        }
     }
     private var topBar:some View {
         HStack(spacing:8) {
