@@ -53,6 +53,17 @@ import ZIPFoundation
 }
 
 @MainActor enum PageVideoFrames {
+    private static func mix(_ a:CGFloat,_ b:CGFloat,_ p:CGFloat)->CGFloat{a+(b-a)*p}
+    private static func color(_ a:Int64,_ b:Int64,_ p:CGFloat)->Int64 {
+        let from=UInt32(truncatingIfNeeded:a),to=UInt32(truncatingIfNeeded:b),t=Double(min(1,max(0,p)))
+        var result:UInt32=0
+        for shift in [0,8,16,24]{
+            let x=Double((from>>shift)&255),y=Double((to>>shift)&255)
+            let channel=UInt32(min(255,max(0,(x+(y-x)*t).rounded())))
+            result |= channel<<shift
+        }
+        return Int64(Int32(bitPattern:result))
+    }
     static func frame(_ project:Project,time:Double,allPages:Bool)->Project{
         let duration=Double(project.motion?.dur ?? 3000)
         guard allPages,project.pages.count>1 else{return MotionEvaluator.frame(project,time:time)}
@@ -66,14 +77,55 @@ import ZIPFoundation
         previous=MotionEvaluator.frame(previous,time:duration)
         let p=CGFloat(MotionCurve.at(MotionCurve.emphasized,local/min(700,duration*0.25)))
         var out=result
+        out.bg=color(previous.bg,result.bg,p)
         let old=Dictionary(previous.nodes.map{($0.id,$0)},uniquingKeysWith:{_,b in b})
         let nextIDs=Set(result.nodes.map(\.id))
         out.nodes=previous.nodes.filter{!nextIDs.contains($0.id)}.map{n in var n=n;n.opacity*=1-p;return n}
-        out.nodes+=result.nodes.map{n in
-            var n=n
-            if let a=old[n.id]{n.x=a.x+(n.x-a.x)*p;n.y=a.y+(n.y-a.y)*p;n.w=a.w+(n.w-a.w)*p;n.h=a.h+(n.h-a.h)*p;n.rotation=a.rotation+(n.rotation-a.rotation)*p;n.corner=a.corner+(n.corner-a.corner)*p;n.opacity=a.opacity+(n.opacity-a.opacity)*p}
-            else{n.opacity*=p}
-            return n
+        out.nodes+=result.nodes.flatMap{node -> [Node] in
+            var n=node
+            guard let a=old[n.id]else{n.opacity*=p;return[n]}
+            n.x=mix(a.x,node.x,p);n.y=mix(a.y,node.y,p)
+            n.w=mix(a.w,node.w,p);n.h=mix(a.h,node.h,p)
+            n.rotation=mix(a.rotation,node.rotation,p);n.opacity=mix(a.opacity,node.opacity,p)
+            n.corner=mix(a.corner,node.corner,p);n.fontSize=mix(a.fontSize,node.fontSize,p)
+            n.strokeWidth=mix(a.strokeWidth,node.strokeWidth,p)
+            n.blur=mix(a.blur,node.blur,p);n.softBlur=mix(a.softBlur,node.softBlur,p)
+            n.liquid=mix(a.liquid,node.liquid,p)
+            n.liquidDepth=mix(a.liquidDepth,node.liquidDepth,p);n.liquidPower=mix(a.liquidPower,node.liquidPower,p)
+            n.liquidHighlight=mix(a.liquidHighlight,node.liquidHighlight,p)
+            n.liquidHighlightWidth=mix(a.liquidHighlightWidth,node.liquidHighlightWidth,p)
+            n.shadowBlur=mix(a.shadowBlur,node.shadowBlur,p)
+            n.shadowDx=mix(a.shadowDx,node.shadowDx,p);n.shadowDy=mix(a.shadowDy,node.shadowDy,p)
+            n.gradAngle=mix(a.gradAngle,node.gradAngle,p)
+            n.fill=color(a.fill,node.fill,p);n.fill2=color(a.fill2,node.fill2,p)
+            n.stroke=color(a.stroke,node.stroke,p);n.shadowColor=color(a.shadowColor,node.shadowColor,p)
+            n.fillOpacity=mix(a.fillOpacity,node.fillOpacity,p)
+            if a.cornerRadii != nil || node.cornerRadii != nil{
+                func radius(_ n:Node,_ index:Int)->CGFloat{guard let c=n.cornerRadii,c.indices.contains(index),c[index]>=0 else{return n.corner};return c[index]}
+                n.cornerRadii=(0..<4).map{mix(radius(a,$0),radius(node,$0),p)}
+            }
+            if n.kind=="IMAGE"{
+                let before=a.extras ?? LayerExtras()
+                var extras=n.extras ?? LayerExtras()
+                extras.cropX=mix(before.cropX,extras.cropX,p);extras.cropY=mix(before.cropY,extras.cropY,p)
+                extras.imageZoom=mix(before.imageZoom,extras.imageZoom,p);n.extras=extras
+            }
+            if a.kind=="SHAPE",node.kind=="SHAPE",a.shapeId != node.shapeId,
+               let morph=LinkMorph(from:a.shapeId,to:node.shapeId,size:CGSize(width:n.w,height:n.h)){
+                n.kind="PATH";n.path=morph.svg(Double(p));n.shapeId=""
+            }else if a.kind=="PATH",node.kind=="PATH",a.path != node.path{
+                let morph=LinkMorph(fromPath:VectorPath.parse(a.path),toPath:VectorPath.parse(node.path))
+                n.path=morph.svg(Double(p))
+            }
+            let changedImage=node.kind=="IMAGE" && (a.asset != node.asset || a.extras?.imageMode != node.extras?.imageMode)
+            let changedText=node.kind=="TEXT" && (a.text != node.text || a.font != node.font || a.weight != node.weight)
+            if !node.mask && (a.kind != node.kind || a.gradKind != node.gradKind || changedImage || changedText){
+                var ghost=a;ghost.id += "-page-crossfade"
+                ghost.x=n.x;ghost.y=n.y;ghost.w=n.w;ghost.h=n.h;ghost.rotation=n.rotation;ghost.fontSize=n.fontSize
+                ghost.opacity=n.opacity*(1-p);n.opacity*=p
+                return[ghost,n]
+            }
+            return[n]
         }
         return out
     }

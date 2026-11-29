@@ -4,6 +4,23 @@ import AVFoundation
 @testable import QwelIos
 
 final class MotionUpdateTests:XCTestCase {
+    @MainActor func testPageTransitionsBlendMaterialsAndCrossfadeAssets()throws{
+        var p=Project(),a=Node();a.id="layer";a.fill=0xffff0000;a.blur=20;a.liquid=0.2;a.fillOpacity=0.3
+        var b=a;b.fill=0xff0000ff;b.blur=0;b.liquid=0.8;b.fillOpacity=0.9;b.cornerRadii=[4,8,12,16]
+        p.nodes=[a];p.pages=[Page(id:"one",name:"One",nodes:[a]),Page(id:"two",name:"Two",nodes:[b])]
+        let n=try XCTUnwrap(PageVideoFrames.frame(p,time:3350,allPages:true).nodes.first)
+        XCTAssertGreaterThan(n.blur,0);XCTAssertLessThan(n.blur,20)
+        XCTAssertGreaterThan(n.liquid,0.2);XCTAssertLessThan(n.liquid,0.8)
+        XCTAssertGreaterThan(n.fillOpacity,0.3);XCTAssertLessThan(n.fillOpacity,0.9)
+        XCTAssertNotEqual(UInt32(truncatingIfNeeded:n.fill),UInt32(truncatingIfNeeded:a.fill))
+        XCTAssertNotEqual(UInt32(truncatingIfNeeded:n.fill),UInt32(truncatingIfNeeded:b.fill))
+        XCTAssertEqual(n.cornerRadii?.count,4)
+        a.kind="IMAGE";a.asset="before.png";b.kind="IMAGE";b.asset="after.png"
+        p.nodes=[a];p.pages[0].nodes=[a];p.pages[1].nodes=[b]
+        let images=PageVideoFrames.frame(p,time:3350,allPages:true).nodes
+        XCTAssertEqual(images.count,2);XCTAssertEqual(Set(images.map(\.asset)),Set(["before.png","after.png"]))
+        XCTAssertTrue(images.allSatisfy{$0.opacity>0 && $0.opacity<1})
+    }
     @MainActor func testStandaloneMotionSource()throws{
         var p=Project();var n=Node();n.kind="SHAPE";n.shapeId="circle";p.nodes=[n]
         var motion=MotionData(),track=MotionTrack(ref:n.id,prop:"shape")

@@ -34,6 +34,12 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - name: Check standalone motion curve types
+        run: |
+          mkdir -p build
+          printf 'import SwiftUI\nimport UIKit\n' > build/MotionCoreValidation.swift
+          cat ios/Resources/motion-core.txt >> build/MotionCoreValidation.swift
+          xcrun --sdk iphonesimulator swiftc -typecheck -target x86_64-apple-ios17.0-simulator -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" build/MotionCoreValidation.swift
       - name: Generate Xcode project
         run: |
           brew install xcodegen

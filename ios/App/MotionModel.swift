@@ -90,7 +90,12 @@ enum MotionCurve {
             var x=0.0,y=0.0
             for i in stride(from:0,through:p.count-6,by:6){if t<=p[i+4] || i+6>=p.count{return bez(y,p[i+1],p[i+3],p[i+5],solve(x,p[i],p[i+2],p[i+4],t))};x=p[i+4];y=p[i+5]};return t
         case "sp" where p.count==2:return spring(p[0],p[1],t*settle(p[0],p[1]))
-        case "el" where p.count==2:return pow(2,-min(20,max(2,p[1]))*t)*sin(min(10,max(0.5,p[0]))*2 * .pi*t - .pi/2)+1
+        case "el" where p.count==2:
+            let decay:Double=min(20.0,max(2.0,p[1]))
+            let cycles:Double=min(10.0,max(0.5,p[0]))
+            let envelope:Double=pow(2.0,-decay*t)
+            let phase:Double=cycles*2.0*Double.pi*t-Double.pi/2.0
+            return envelope*sin(phase)+1.0
         case "st" where p.count==2:let n=min(64,max(1,p[0]));return min(1,max(0,(floor(t*n)+(p[1]==0 ? 1:0))/n))
         case "bn" where p.count==2:
             let n=Int(min(8,max(1,p[0]))),e=min(0.9,max(0.1,p[1]))
